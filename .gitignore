@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.venv/
+data/
+build/
+dist/
+demo/
+app_before_*/
+*.pt
+*.zip
+app/sigh_*.onnx
+app/build_exe.bat
+app/DEV_NOTES.md
+PLAN_*.md
+docs/_full.png
+docs/shot_*.txt
