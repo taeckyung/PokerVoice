@@ -116,11 +116,13 @@ def main(argv=None):
     try:
         import tkinter as tk
 
+        import i18n
         from engine import Engine
         from gui import MainWindow
         from tray import Tray
 
         cfg = config_mod.load()
+        i18n.set_language(cfg.language)
         engine = Engine(model_path(), cfg)
         engine.start()
         root = tk.Tk()
@@ -142,7 +144,11 @@ def main(argv=None):
             engine.set_bypass(on)
             ui["win"].bypass_var.set(on)
 
-        win = ui["win"] = MainWindow(root, engine, cfg, save, quit_app, on_state=lambda k, s: ui["tray"].set_state(k, s) if ui.get("tray") else None)
+        win = ui["win"] = MainWindow(
+            root, engine, cfg, save, quit_app,
+            on_state=lambda k, s: ui["tray"].set_state(k, s) if ui.get("tray") else None,
+            on_language=lambda: ui["tray"].refresh_language() if ui.get("tray") else None,
+        )
         try:
             tray = Tray(root, win.show, win.toggle_power, toggle_bypass, quit_app)
             tray.start()

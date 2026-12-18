@@ -48,6 +48,28 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(c.input_device, "Yeti")
         self.assertFalse(c.autostart)
 
+    def test_language_default_round_trip_and_validation(self):
+        self.assertEqual(config.Config().language, "en")
+        for code in ("en", "ko", "zh", "ja"):
+            config.save(config.Config(language=code), self.path)
+            self.assertEqual(config.load(self.path).language, code)
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        for bad in ("fr", "", None, 3, ["ko"]):
+            with open(self.path, "w") as f:
+                json.dump({"language": bad, "preset": "fast"}, f)
+            c = config.load(self.path)
+            self.assertEqual(c.language, "en")
+            self.assertEqual(c.preset, "fast")  # other values survive
+
+    def test_old_file_without_language_loads_as_english(self):
+        os.makedirs(os.path.dirname(self.path))
+        with open(self.path, "w") as f:
+            json.dump({"preset": "balanced", "autostart": True}, f)
+        c = config.load(self.path)
+        self.assertEqual(c.language, "en")
+        self.assertEqual(c.preset, "balanced")
+        self.assertTrue(c.autostart)
+
     def test_env_override(self):
         old = os.environ.get("POKERVOICE_CONFIG")
         os.environ["POKERVOICE_CONFIG"] = self.path

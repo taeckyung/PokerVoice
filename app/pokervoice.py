@@ -64,7 +64,7 @@ def pick_device(sd, name, want_input):
     try:
         return find_device(sd, name, want_input)
     except DeviceError as e:
-        sys.exit(f"{e}  (--list 로 장치 목록 확인)")
+        sys.exit(f"{e}  (run with --list to see the devices)")
 
 
 def run_live(a):

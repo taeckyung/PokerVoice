@@ -341,7 +341,10 @@ class AutoMicTests(EngineBase):
         e.start()
         snap = e.snapshot()
         self.assertFalse(snap["running"])
-        self.assertIn("마이크", snap["error"])
+        common.use_language(self, "ko")
+        self.assertIn("마이크", e.snapshot()["error"])
+        common.use_language(self, "en")
+        self.assertIn("microphone", e.snapshot()["error"])  # the stored error re-renders in the active language
         self.assertEqual(sd.opened, [])
 
     def test_explicit_cable_input_is_used_as_is(self):

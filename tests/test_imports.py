@@ -206,12 +206,34 @@ class TrayTests(unittest.TestCase):
             def after(self, ms, fn):
                 pass
 
+        common.use_language(self, "ko")
         t = tray.Tray(Root(), None, None, None, None)
         items = list(t.icon.menu.items)
         self.assertEqual([i.text if not callable(i._text) else i._text(i) for i in items], ["창 열기", "필터 켜기", "바이패스", "종료"])
         self.assertTrue(items[0].default)
         t.set_state("pass", {"running": True, "bypass": False})
         self.assertEqual(items[1]._text(items[1]), "필터 끄기")
+
+    def test_menu_follows_language_and_refreshes(self):
+        import i18n
+        import tray
+
+        class Root:
+            def after(self, ms, fn):
+                pass
+
+        common.use_language(self, "en")
+        t = tray.Tray(Root(), None, None, None, None)
+        items = list(t.icon.menu.items)
+        texts = lambda: [i._text(i) for i in items]  # noqa: E731
+        self.assertEqual(texts(), ["Open window", "Start filter", "Bypass", "Quit"])
+        calls = []
+        t.icon.update_menu = lambda: calls.append(1)
+        i18n.set_language("ja")
+        t.refresh_language()
+        self.assertEqual(texts(), [i18n.tr("tray.open"), i18n.tr("tray.on"), i18n.tr("tray.bypass"), i18n.tr("tray.quit")])
+        self.assertEqual(texts()[0], "ウィンドウを開く")
+        self.assertEqual(calls, [1])
 
 
 class AutostartTests(unittest.TestCase):

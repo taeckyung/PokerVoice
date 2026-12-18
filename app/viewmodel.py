@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import time
 
+from i18n import tr
 from presets import PRESETS
 
 DB_FLOOR = -60.0
 
-STATE_COLORS = {"pass": "#2e9e4f", "muted": "#d83a3a", "off": "#8a8a8a", "bypass": "#8a8a8a", "error": "#8a8a8a"}
+STATE_COLORS = {"pass": "#34c77b", "muted": "#f0524f", "off": "#6b7280", "bypass": "#6b7280", "error": "#6b7280"}
 
 
 def state_key(snap):
@@ -24,7 +25,7 @@ def state_key(snap):
 
 def state_text(snap):
     key = state_key(snap)
-    return {"error": "오류", "off": "꺼짐", "bypass": "바이패스", "muted": "차단 중", "pass": "통과 중"}[key]
+    return tr("state." + key)
 
 
 def error_text(snap):
@@ -37,7 +38,7 @@ def state_color(key):
 
 
 def power_button_text(snap):
-    return "끄기" if snap.get("running") else "켜기"
+    return tr("power.off") if snap.get("running") else tr("power.on")
 
 
 def level_fraction(db, floor=DB_FLOOR):
@@ -46,7 +47,7 @@ def level_fraction(db, floor=DB_FLOOR):
 
 
 def format_level(db):
-    return "무음" if db <= -100 else f"{db:.0f} dB"
+    return tr("level.silent") if db <= -100 else f"{db:.0f} dB"
 
 
 def format_prob(p):
@@ -59,9 +60,9 @@ def threshold_fraction(preset_id):
 
 def format_seconds(s):
     if s < 60:
-        return f"{s:.1f}초"
+        return tr("fmt.seconds", s=s)
     m, sec = divmod(int(round(s)), 60)
-    return f"{m}분 {sec}초"
+    return tr("fmt.min_sec", m=m, s=sec)
 
 
 def format_latency(ms):
@@ -69,11 +70,11 @@ def format_latency(ms):
 
 
 def format_glitches(drops, underruns):
-    return f"{drops + underruns} (드롭 {drops} / 언더런 {underruns})"
+    return tr("fmt.glitches", total=drops + underruns, drops=drops, underruns=underruns)
 
 
 def format_event(start_epoch, duration_s):
-    return f"{time.strftime('%H:%M:%S', time.localtime(start_epoch))}  {duration_s:.2f}초"
+    return tr("fmt.event", time=time.strftime("%H:%M:%S", time.localtime(start_epoch)), dur=duration_s)
 
 
 def recent_events(events, n=10):
@@ -83,17 +84,21 @@ def recent_events(events, n=10):
 
 def format_spans(spans):
     if not spans:
-        return "차단된 구간 없음"
-    return ", ".join(f"{s:.2f}–{e:.2f}초" for s, e in spans)
+        return tr("spans.none")
+    return ", ".join(tr("fmt.span", start=s, end=e) for s, e in spans)
 
 
 def selftest_status_text(state, progress):
     if state == "recording":
-        return f"녹음 중… {int(progress * 100)}%"
+        return tr("selftest.recording", pct=int(progress * 100))
     if state == "ready":
-        return "녹음 완료"
-    return "대기 중"
+        return tr("selftest.ready")
+    return tr("selftest.idle")
 
 
 def preset_labels():
-    return [(pid, p["label"]) for pid, p in PRESETS.items()]
+    return [(pid, tr("preset." + pid)) for pid in PRESETS]
+
+
+def preset_description(preset_id):
+    return tr("preset.desc." + preset_id)

@@ -7,6 +7,7 @@ import os
 from dataclasses import dataclass
 from typing import Optional
 
+from i18n import DEFAULT_LANGUAGE, LANGUAGES
 from presets import DEFAULT_PRESET, PRESETS
 
 
@@ -18,6 +19,7 @@ class Config:
     preset: str = DEFAULT_PRESET
     start_minimized: bool = False
     autostart: bool = False
+    language: str = DEFAULT_LANGUAGE
 
 
 def config_path():
@@ -33,6 +35,8 @@ def config_path():
 def _valid(name, value):
     if name == "preset":
         return isinstance(value, str) and value in PRESETS
+    if name == "language":
+        return isinstance(value, str) and value in LANGUAGES
     if name == "output_device":
         return isinstance(value, str) and value != ""
     if name in ("input_device", "monitor_device"):

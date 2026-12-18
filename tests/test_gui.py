@@ -67,6 +67,7 @@ class WindowTests(unittest.TestCase):
         from config import Config
         from engine import Engine
 
+        common.use_language(self, "en")
         self.tk = tk
         self.sd = make_fake_sd(waveform=common.load_demo(), realtime=True)
         self.cfg = Config(preset="fast")
@@ -111,6 +112,7 @@ class WindowTests(unittest.TestCase):
         from engine import Engine
         from fake_sd import DEFAULT_HOSTAPIS
 
+        common.use_language(self, "ko")  # the assertions below are the Korean wording
         self.engine.stop()
         hostapis = [dict(h) for h in DEFAULT_HOSTAPIS]
         hostapis[1]["default_input_device"] = -1  # no default microphone
@@ -150,6 +152,172 @@ class WindowTests(unittest.TestCase):
         self.assertFalse(win.error_label.winfo_ismapped())
         self.assertEqual(win.state_var.get(), "통과 중")
         self.assertEqual(self.errors, [])
+
+    def test_language_switch_at_runtime_keeps_engine_tab_and_results(self):
+        import i18n
+        from i18n import tr
+
+        saved, changed = [], []
+        win = self.win = gui.MainWindow(self.root, self.engine, self.cfg, lambda: saved.append(self.cfg.language),
+                                        self.root.destroy, on_language=lambda: changed.append(i18n.get_language()))
+        self.pump(1.5)
+        win.notebook.select(1)
+        win._spans = [(1.0, 2.5)]  # a finished self-test
+        win._render_spans()
+        self.assertEqual(win.notebook.tab(0, "text"), "Status")
+        streams = list(self.engine._streams)
+        mutes_before = self.engine.snapshot()["mutes"]
+        for code in ("ko", "zh", "ja", "en"):
+            win.lang_var.set(i18n.LANGUAGES[code])
+            win.on_language_selected()
+            self.assertEqual(self.cfg.language, code)
+            self.assertEqual(i18n.get_language(), code)
+            self.assertEqual([win.notebook.tab(i, "text") for i in range(3)],
+                             [tr("tab.status"), tr("tab.selftest"), tr("tab.settings")])
+            self.assertEqual(win.notebook.index("current"), 1)  # tab kept
+            self.assertEqual(win.spans_var.get(), tr("spans.label", spans=tr("fmt.span", start=1.0, end=2.5)))
+            self.assertEqual(win.rec_btn.cget("text"), tr("selftest.record"))
+            self.assertEqual(win.preset_desc.cget("text"), tr("preset.desc.fast"))
+            self.pump(0.15)
+            self.assertIn(win.state_var.get(), (tr("state.pass"), tr("state.muted")))
+        self.assertEqual(saved, ["ko", "zh", "ja", "en"])
+        self.assertEqual(changed, ["ko", "zh", "ja", "en"])
+        self.assertEqual(win.notebook.tab(0, "text"), "Status")
+        self.assertTrue(self.engine.running)
+        self.assertEqual(list(self.engine._streams), streams)  # no restart
+        self.assertGreaterEqual(self.engine.snapshot()["mutes"], mutes_before)  # counters not reset
+        self.assertEqual(self.errors, [])
+
+    def test_selecting_current_language_changes_nothing(self):
+        saved = []
+        win = self.win = gui.MainWindow(self.root, self.engine, self.cfg, lambda: saved.append(1), self.root.destroy)
+        win.lang_var.set("English")
+        win.on_language_selected()
+        self.assertEqual(saved, [])
+
+    def test_window_size_limit_for_each_language_and_tab(self):
+        import i18n
+
+        for code in i18n.LANGUAGES:
+            with self.subTest(lang=code):
+                common.use_language(self, code)
+                root = self.tk.Tk()
+                root.report_callback_exception = lambda *a: self.errors.append(a)
+                win = gui.MainWindow(root, self.engine, self.cfg, lambda: None, root.destroy)
+                try:
+                    for i in range(3):
+                        win.notebook.select(i)
+                        end = time.time() + 0.15
+                        while time.time() < end:
+                            root.update()
+                            time.sleep(0.01)
+                        root.update_idletasks()
+                        self.assertLessEqual(root.winfo_width(), 480)
+                        self.assertLessEqual(root.winfo_height(), 640)
+                finally:
+                    win.close()
+                    root.destroy()
+        self.assertEqual(self.errors, [])
+
+    def test_window_width_is_identical_in_every_language_and_tab(self):
+        import i18n
+
+        widths = {}
+        for code in i18n.LANGUAGES:
+            common.use_language(self, code)
+            root = self.tk.Tk()
+            root.report_callback_exception = lambda *a: self.errors.append(a)
+            win = gui.MainWindow(root, self.engine, self.cfg, lambda: None, root.destroy)
+            try:
+                for i in range(3):
+                    win.notebook.select(i)
+                    root.update()
+                    widths[(code, i)] = root.winfo_width()
+            finally:
+                win.close()
+                root.destroy()
+        self.assertEqual(set(widths.values()), {gui.WINDOW_WIDTH}, widths)
+        self.assertEqual(self.errors, [])
+
+    def test_width_stays_fixed_when_a_label_is_far_too_long(self):
+        import i18n
+
+        long_text = "W" * 80
+        saved = {k: i18n.STRINGS["ja"][k] for k in ("settings.monitor", "settings.bypass", "preset.safe", "selftest.record")}
+        self.addCleanup(i18n.STRINGS["ja"].update, saved)
+        i18n.STRINGS["ja"].update({k: long_text for k in saved})
+        common.use_language(self, "ja")
+        win = self.win = gui.MainWindow(self.root, self.engine, self.cfg, lambda: None, self.root.destroy)
+        for i in range(3):
+            win.notebook.select(i)
+            self.pump(0.15)
+            self.assertEqual(self.root.winfo_width(), gui.WINDOW_WIDTH)
+
+    def test_no_scrollbar_and_events_listbox_scrolls_with_wheel(self):
+        win = self.win = gui.MainWindow(self.root, self.engine, self.cfg, lambda: None, self.root.destroy)
+
+        def classes(w):
+            yield w.winfo_class()
+            for c in w.winfo_children():
+                yield from classes(c)
+
+        self.assertNotIn("TScrollbar", set(classes(self.root)))
+        self.assertNotIn("Scrollbar", set(classes(self.root)))
+        for i in range(10):
+            win.events_box.insert("end", f"line {i}")
+        self.assertEqual(int(win.events_box.cget("height")), 3)
+
+    def test_checkbutton_indicator_is_visible_when_unchecked(self):
+        from tkinter import ttk
+
+        win = self.win = gui.MainWindow(self.root, self.engine, self.cfg, lambda: None, self.root.destroy)
+        st = ttk.Style(self.root)
+        for kind in ("Card.TCheckbutton", "Card.TRadiobutton"):
+            self.assertEqual(str(st.lookup(kind, "upperbordercolor")), gui.BORDER_STRONG)
+            self.assertEqual(str(st.lookup(kind, "lowerbordercolor")), gui.BORDER_STRONG)
+            self.assertEqual(str(st.lookup(kind, "indicatorbackground", ["selected"])), gui.PASS)
+            self.assertEqual(str(st.lookup(kind, "indicatorforeground", ["selected"])), gui.ON_ACCENT)
+        # the unchecked border is clearly lighter than the card
+        self.assertGreater(int(gui.BORDER_STRONG[1:3], 16), int(gui.CARD[1:3], 16) + 0x30)
+
+    def test_power_button_is_green_only_for_start(self):
+        win = self.win = gui.MainWindow(self.root, self.engine, self.cfg, lambda: None, self.root.destroy)
+        self.pump(0.3)  # engine running
+        self.assertEqual(win.power_btn.cget("text"), "Stop")
+        self.assertEqual(win.power_btn._fill, gui.CARD2)
+        self.assertEqual(win.power_btn._outline, gui.BORDER_STRONG)
+        self.assertNotEqual(win.power_btn._fill, gui.PASS)
+        win.toggle_power()
+        self.pump(0.3)
+        self.assertEqual(win.power_btn.cget("text"), "Start")
+        self.assertEqual(win.power_btn._fill, gui.PASS)
+        self.assertIsNone(win.power_btn._outline)
+
+    def test_refresh_and_quit_share_the_right_edge(self):
+        win = self.win = gui.MainWindow(self.root, self.engine, self.cfg, lambda: None, self.root.destroy)
+        win.notebook.select(2)
+        self.pump(0.3)
+
+        def right(widget):
+            return widget.winfo_rootx() + widget.winfo_width()
+
+        buttons = [w for w in self.all_widgets(win.tab_settings) if w.winfo_class() == "TButton"]
+        self.assertEqual(len(buttons), 2)
+        self.assertEqual(right(buttons[0]), right(buttons[1]))
+        for box in win.dev_boxes.values():
+            self.assertEqual(right(box), right(buttons[0]))
+
+    def all_widgets(self, w):
+        out = [w]
+        for c in w.winfo_children():
+            out += self.all_widgets(c)
+        return out
+
+    def test_window_keeps_its_public_surface(self):
+        win = self.win = gui.MainWindow(self.root, self.engine, self.cfg, lambda: None, self.root.destroy)
+        for name in ("show", "hide", "close", "notebook", "tab_status", "tab_selftest", "tab_settings", "preset_var", "on_preset",
+                     "on_record", "on_play", "spans_var", "test_var", "monitor_var", "toggle_power", "refresh_devices"):
+            self.assertTrue(hasattr(win, name), name)
 
     def tk_font_size(self, widget):
         import tkinter.font as tkfont

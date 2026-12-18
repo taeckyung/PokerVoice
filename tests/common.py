@@ -15,6 +15,14 @@ for p in (APP, TESTS):
         sys.path.insert(0, p)
 
 
+def use_language(testcase, lang):
+    """Select the UI language for one test and restore English afterwards."""
+    import i18n
+
+    i18n.set_language(lang)
+    testcase.addCleanup(i18n.set_language, "en")
+
+
 def load_demo():
     """demo_before.wav as float32 mono at 48 kHz.
 

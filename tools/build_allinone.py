@@ -38,7 +38,7 @@ URLS = {
     "lzma.7z": "https://www.7-zip.org/a/lzma2301.7z",
 }
 PY_DROP = ("Lib/test/", "Lib/idlelib/", "Lib/turtledemo/", "Lib/ensurepip/", "Lib/lib2to3/", "Lib/site-packages/pip", "Lib/venv/scripts/", "Lib/pydoc_data/", "include/", "libs/")
-APP_FILES = ("autostart.py", "config.py", "core.py", "engine.py", "gui.py", "presets.py", "pokervoice.py", "tray.py", "viewmodel.py", "pokervoice_app.pyw", "sigh.onnx")
+APP_FILES = ("autostart.py", "config.py", "core.py", "engine.py", "gui.py", "i18n.py", "presets.py", "pokervoice.py", "tray.py", "viewmodel.py", "pokervoice_app.pyw", "sigh.onnx")
 # 7zSD.sfx config strings use C-style escapes, so the path separator is written as two backslashes in the file.
 SFX_CONFIG = ';!@Install@!UTF-8!\r\nTitle="PokerVoice"\r\nProgress="yes"\r\nRunProgram="python\\\\pythonw.exe setup_app.py"\r\n;!@InstallEnd@!\r\n'
 

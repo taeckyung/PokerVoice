@@ -40,8 +40,9 @@ class FakeEnv(setup_app.Env):
     """All side effects recorded; rooted in a temp dir."""
 
     def __init__(self, root, cable_initially=False, cable_appears=True, download_error=False,
-                 elevated_rc=0, zip_bytes=None):
+                 elevated_rc=0, zip_bytes=None, lang="en"):
         self.root = root
+        self.lang = lang
         self.cable = cable_initially
         self.cable_appears = cable_appears
         self.download_error = download_error
@@ -52,6 +53,9 @@ class FakeEnv(setup_app.Env):
         self.rename_fail_src = None
         self.running = False
         self.make_lnk = True  # the fake PowerShell really creates the .lnk files
+
+    def ui_language(self):
+        return self.lang
 
     def local_appdata(self):
         return os.path.join(self.root, "Local")
@@ -182,7 +186,7 @@ class InstallTests(SetupBase):
         self.assertIn(f"""$s.Arguments = '"{os.path.join(d, 'setup_app.py')}" --uninstall'""", script)
         self.assertIn(os.path.join(env.start_menu_dir(), "PokerVoice.lnk"), script)
         self.assertIn(os.path.join(env.desktop_dir(), "PokerVoice.lnk"), script)
-        self.assertIn(os.path.join(env.start_menu_dir(), "PokerVoice 제거.lnk"), script)
+        self.assertIn(os.path.join(env.start_menu_dir(), "Uninstall PokerVoice.lnk"), script)
 
     def test_source_equals_install_dir_skips_copy(self):
         env = FakeEnv(self.root, cable_initially=True)
@@ -226,7 +230,7 @@ class InstallTests(SetupBase):
         self.assertEqual(json.load(open(cfg)), {"preset": "fast"})
 
     def test_rename_failure_fails_copy_and_stops(self):
-        env = FakeEnv(self.root, cable_initially=True)
+        env = FakeEnv(self.root, cable_initially=True, lang="ko")
         self.run_install(env)
         d = env.install_dir()
         make_source(self.root, "v2")
@@ -267,7 +271,7 @@ class VbCableTests(SetupBase):
         self.assertEqual(env.names("open_url"), [])
 
     def test_device_never_appears_gives_reboot(self):
-        env = FakeEnv(self.root, cable_appears=False)
+        env = FakeEnv(self.root, cable_appears=False, lang="ko")
         ok, res = self.run_install(env)
         self.assertTrue(ok)
         self.assertEqual(res["vbcable"], ("reboot", "재부팅 후 PokerVoice를 실행하세요"))
@@ -336,16 +340,19 @@ class HelperTests(unittest.TestCase):
 
     def test_final_message_install(self):
         ok_res = {"vbcable": ("ok", "x"), "launch": ("ok", "y")}
-        text = "\n".join(setup_app.final_message("install", True, ok_res))
+        text = "\n".join(setup_app.final_message("install", True, ok_res, "ko"))
         self.assertIn("Discord 음성 설정에서 입력 장치를 CABLE Output으로 바꾸세요.", text)
         self.assertIn("기본 소리 장치", text)
-        reboot = "\n".join(setup_app.final_message("install", True, {"vbcable": ("reboot", "재부팅 후 PokerVoice를 실행하세요")}))
+        reboot = "\n".join(setup_app.final_message("install", True, {"vbcable": ("reboot", "재부팅 후 PokerVoice를 실행하세요")}, "ko"))
         self.assertIn("재부팅 후", reboot)
+        english = "\n".join(setup_app.final_message("install", True, ok_res))
+        self.assertIn("CABLE Output", english)
+        self.assertIn("Setup is complete.", english)
 
 
 class UninstallTests(SetupBase):
     def test_uninstall(self):
-        env = FakeEnv(self.root, cable_initially=True)
+        env = FakeEnv(self.root, cable_initially=True, lang="ko")
         self.run_install(env)
         d = env.install_dir()
         cfg = os.path.join(env.appdata(), "PokerVoice", "config.json")
@@ -365,7 +372,7 @@ class UninstallTests(SetupBase):
         self.assertEqual(env.names("detached"), [("detached", setup_app.delayed_delete_command(d))])
         self.assertTrue(os.path.exists(d))  # deletion is delegated to the detached command
         self.assertEqual(read(cfg), "{}")
-        self.assertIn("남겨 두었습니다", "\n".join(setup_app.final_message("uninstall", ok, res)))
+        self.assertIn("남겨 두었습니다", "\n".join(setup_app.final_message("uninstall", ok, res, "ko")))
 
     def test_silent_main_exit_codes_and_log(self):
         env = FakeEnv(self.root, cable_initially=True)
@@ -397,7 +404,7 @@ class ReviewRound2Tests(SetupBase):
         self.assertNotEqual(os.path.realpath(popen.call_args.kwargs["cwd"]), os.path.realpath(d))
 
     def test_missing_lnk_is_a_warning_and_logged(self):
-        env = FakeEnv(self.root, cable_initially=True)
+        env = FakeEnv(self.root, cable_initially=True, lang="ko")
         env.make_lnk = False  # PowerShell "succeeds" (rc 0) but creates nothing
         ok, res = self.run_install(env)
         self.assertTrue(ok)
@@ -405,7 +412,7 @@ class ReviewRound2Tests(SetupBase):
         self.assertIn("바로가기를 만들지 못했습니다", res["shortcuts"][1])
         log = read(os.path.join(env.appdata(), "PokerVoice", "setup.log"))
         self.assertIn("missing=", log)
-        self.assertIn("PokerVoice 제거.lnk", log)
+        self.assertIn("Uninstall PokerVoice.lnk", log)
         self.assertEqual(res["launch"][0], "ok")
 
     def test_one_missing_lnk_is_enough_for_warning(self):
@@ -422,27 +429,122 @@ class ReviewRound2Tests(SetupBase):
         self.assertEqual(res["shortcuts"][0], "warning")
 
     def test_stop_message_depends_on_prior_state(self):
-        env = FakeEnv(self.root, cable_initially=True)
+        env = FakeEnv(self.root, cable_initially=True, lang="ko")
         _ok, res = self.run_install(env)
         self.assertEqual(res["stop_running"], ("ok", "실행 중인 앱이 없습니다."))
-        env2 = FakeEnv(self.root, cable_initially=True)
+        env2 = FakeEnv(self.root, cable_initially=True, lang="ko")
         states = iter([True, False])  # running before the request, gone afterwards
         env2.app_running = lambda: next(states, False)
         _ok, res = self.run_install(env2)
         self.assertEqual(res["stop_running"], ("ok", "실행 중이던 PokerVoice를 종료했습니다."))
 
     def test_installer_exit_code_in_reboot_message(self):
-        env = FakeEnv(self.root, cable_appears=False, elevated_rc=3)
+        env = FakeEnv(self.root, cable_appears=False, elevated_rc=3, lang="ko")
         ok, res = self.run_install(env)
         self.assertTrue(ok)
         self.assertEqual(res["vbcable"], ("reboot", "재부팅 후 PokerVoice를 실행하세요 (설치 프로그램 종료 코드 3)"))
-        self.assertIn("종료 코드 3", read(os.path.join(env.appdata(), "PokerVoice", "setup.log")))
+        # setup.log stays English whatever the UI language is
+        self.assertIn("installer exit code 3", read(os.path.join(env.appdata(), "PokerVoice", "setup.log")))
         self.assertEqual(env.names("launch"), [])
 
     def test_nonzero_exit_but_device_visible_stays_ok(self):
         env = FakeEnv(self.root, cable_appears=True, elevated_rc=3010)
         _ok, res = self.run_install(env)
         self.assertEqual(res["vbcable"][0], "ok")
+
+
+class LanguageTests(SetupBase):
+    def test_language_from_windows_ui_language_id(self):
+        cases = {0x0412: "ko", 0x0804: "zh", 0x0404: "zh", 0x0411: "ja", 0x0409: "en", 0x0809: "en", 0x0C0A: "en", 0x0407: "en"}
+        for langid, expected in cases.items():
+            with self.subTest(langid=hex(langid)):
+                self.assertEqual(setup_app.language_from_langid(langid), expected)
+
+    def test_env_falls_back_to_english_off_windows(self):
+        if os.name != "nt":
+            self.assertEqual(setup_app.Env().ui_language(), "en")
+
+    def test_messages_follow_the_injected_language(self):
+        expected = {
+            "en": "Closed the running PokerVoice.",
+            "ko": "실행 중이던 PokerVoice를 종료했습니다.",
+            "zh": "已关闭正在运行的 PokerVoice。",
+            "ja": "実行中の PokerVoice を終了しました。",
+        }
+        for lang, text in expected.items():
+            with self.subTest(lang=lang):
+                env = FakeEnv(self.root, cable_initially=True, lang=lang)
+                states = iter([True, False])
+                env.app_running = lambda: next(states, False)
+                _ok, res = self.run_install(env)
+                self.assertEqual(res["stop_running"], ("ok", text))
+                self.assertEqual(setup_app.t(lang, "step.copy_files"), setup_app.TEXTS[lang]["step.copy_files"])
+
+    def test_log_lines_stay_english(self):
+        env = FakeEnv(self.root, cable_initially=True, lang="ja")
+        self.run_install(env)
+        log = read(os.path.join(env.appdata(), "PokerVoice", "setup.log"))
+        self.assertIn("step copy_files: ok Files copied.", log)
+        self.assertNotRegex(log, "[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
+
+    def test_tables_have_identical_keys_and_placeholders(self):
+        import string
+
+        def names(text):
+            return sorted(n for _l, n, _s, _c in string.Formatter().parse(text) if n is not None)
+
+        ref = setup_app.TEXTS["en"]
+        for lang in setup_app.LANGUAGES:
+            with self.subTest(lang=lang):
+                self.assertEqual(set(setup_app.TEXTS[lang]), set(ref))
+                for key in ref:
+                    self.assertEqual(names(setup_app.TEXTS[lang][key]), names(ref[key]), key)
+        for _sid, key in setup_app.INSTALL_STEPS + setup_app.UNINSTALL_STEPS:
+            self.assertIn(key, ref)
+        for key in setup_app.STATE_KEYS.values():
+            self.assertIn(key, ref)
+
+    def test_fresh_install_writes_language_into_config_only_without_one(self):
+        env = FakeEnv(self.root, cable_initially=True, lang="ko")
+        cfg = os.path.join(env.appdata(), "PokerVoice", "config.json")
+        self.assertFalse(os.path.exists(cfg))
+        self.run_install(env)
+        self.assertEqual(json.loads(read(cfg)), {"language": "ko"})
+        # the config the app loads from it
+        import config as app_config
+
+        self.assertEqual(app_config.load(cfg).language, "ko")
+        # an existing file is never touched, whatever the installer language
+        with open(cfg, "w") as f:
+            json.dump({"preset": "fast"}, f)
+        env.lang = "ja"
+        make_source(self.root, "v2")
+        self.run_install(env)
+        self.assertEqual(json.loads(read(cfg)), {"preset": "fast"})
+
+    def test_uninstall_shortcut_name_is_the_same_in_every_language(self):
+        for lang in setup_app.LANGUAGES:
+            env = FakeEnv(self.root, cable_initially=True, lang=lang)
+            names = [os.path.basename(i[0]) for i in setup_app.shortcut_items("C:\\x", env.start_menu_dir(), env.desktop_dir())]
+            self.assertIn("Uninstall PokerVoice.lnk", names)
+
+    def test_old_uninstall_shortcut_is_removed_on_install_and_uninstall(self):
+        for action in ("install", "uninstall"):
+            with self.subTest(action=action):
+                env = FakeEnv(self.root, cable_initially=True)
+                old = os.path.join(env.start_menu_dir(), "PokerVoice 제거.lnk")
+                os.makedirs(os.path.dirname(old), exist_ok=True)
+                open(old, "w").close()
+                if action == "install":
+                    ok, _res = self.run_install(env)
+                else:
+                    ok, _res = setup_app.uninstall(env)
+                self.assertTrue(ok)
+                self.assertFalse(os.path.exists(old))
+        # nothing to remove is not an error
+        env = FakeEnv(self.root, cable_initially=True)
+        ok, _res = setup_app.uninstall(env)
+        self.assertTrue(ok)
 
 
 class QuitSocketTests(unittest.TestCase):

@@ -15,9 +15,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot-status.png" alt="PokerVoice status tab" width="406">
+  <img src="docs/screenshot-status.png" alt="PokerVoice status tab" width="452">
   <br>
-  <sub>Status tab, captured with a recorded clip as the microphone input.</sub>
+  <sub>Status tab, captured with a recorded clip played through a simulated audio device.</sub>
 </p>
 
 PokerVoice sits between your microphone and Discord. Your callouts pass through untouched. When a sigh ("haa...") or a groan ("ahh...") starts, the output is cut until it ends.
@@ -27,6 +27,7 @@ PokerVoice sits between your microphone and Discord. Your callouts pass through 
 - **Built to leave speech alone.** The default preset wrongly cuts conversational speech about once every 30 minutes on the Korean test set.
 - **One-file installer.** Python and every dependency are inside the exe.
 - **Check it with your own voice.** Live monitoring and a 10-second record-and-compare test are built in.
+- **Four languages.** English, 한국어, 简体中文, 日本語, switchable in Settings.
 
 ## Why
 
@@ -60,13 +61,13 @@ Good to know:
 - The exe is unsigned, so Windows SmartScreen shows a warning. Click `More info`, then `Run anyway`.
 - If the cable device does not show up right after installation, reboot and start `PokerVoice` from the Start menu.
 - Installing VB-Cable sometimes changes the Windows default sound device to CABLE. If audio sounds wrong, check the default devices in Windows sound settings.
-- To uninstall, use `PokerVoice 제거` in the Start menu. VB-Cable and the settings folder (`%APPDATA%\PokerVoice`) are left in place.
+- To uninstall, use `Uninstall PokerVoice` in the Start menu. VB-Cable and the settings folder (`%APPDATA%\PokerVoice`) are left in place.
 
 If something goes wrong, open an issue with `%APPDATA%\PokerVoice\setup.log` (install) or `pokervoice.log` (runtime).
 
 ## Usage
 
-PokerVoice lives in the system tray. Closing the window keeps the filter running; quit from the tray menu or the settings tab. The interface is in Korean.
+PokerVoice lives in the system tray. Closing the window keeps the filter running; quit from the tray menu or the Settings tab. The interface is in English by default; Korean, Simplified Chinese and Japanese are in Settings > Language. The installer follows the Windows display language.
 
 | Tray icon | Meaning |
 |---|---|
@@ -76,29 +77,29 @@ PokerVoice lives in the system tray. Closing the window keeps the filter running
 
 | Tab | What it shows |
 |---|---|
-| `상태` (Status) | Input level, sigh score against the mute threshold, mute count and duration, latency, dropouts, recent mutes, sensitivity |
-| `내 목소리로 확인` (Check with my voice) | `실시간으로 듣기`: hear your filtered voice in your headphones. `10초 녹음 테스트`: record 10 seconds, then play the original and the filtered version and see which spans were muted |
-| `설정` (Settings) | Microphone, output and monitor devices, start with Windows, start hidden, bypass |
+| Status | Input level, sigh score against the mute threshold, a 10-second score history with muted spans shaded, mute count and duration, latency, glitches, recent mutes, sensitivity |
+| Voice check | `Listen live`: hear your filtered voice in your headphones. `10-second recording test`: record 10 seconds, then play the original and the filtered version and see which spans were muted |
+| Settings | Microphone, output and monitor devices, start with Windows, start hidden, bypass, language |
 
 Start with the 10-second test: mix some talking and a few sighs, then pick a sensitivity.
 
 ### Sensitivity
 
-The default is `안전` (safe). It gives up some sighs in exchange for not cutting your speech.
+The default is `Safe`. It gives up some sighs in exchange for not cutting your speech.
 
 | Preset | Sighs muted (reaction time) | Groans muted (reaction time) | Laughter cut |
 |---|---|---|---|
-| `안전` safe (default) | 87.8% (420 ms) | 43.5% (200 ms) | 4.4% |
-| `균형` balanced | 92.9% (250 ms) | 60.9% (140 ms) | 10.7% |
-| `빠름` fast | 95.9% (110 ms) | 83.7% (70 ms) | 34.7% |
+| Safe (default) | 87.8% (420 ms) | 43.5% (200 ms) | 4.4% |
+| Balanced | 92.9% (250 ms) | 60.9% (140 ms) | 10.7% |
+| Fast | 95.9% (110 ms) | 83.7% (70 ms) | 34.7% |
 
 False mutes per minute of speech:
 
 | Preset | Korean conversation (KsponSpeech) | English meetings (AMI) | Korean YouTube (YODAS) |
 |---|---|---|---|
-| `안전` safe (default) | 0.03 | 0.26 | 1.07 |
-| `균형` balanced | 0.08 | 0.69 | 1.50 |
-| `빠름` fast | 0.29 | 2.27 | 2.70 |
+| Safe (default) | 0.03 | 0.26 | 1.07 |
+| Balanced | 0.08 | 0.69 | 1.50 |
+| Fast | 0.29 | 2.27 | 2.70 |
 
 <details>
 <summary>How these were measured</summary>

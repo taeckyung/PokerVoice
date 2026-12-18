@@ -14,6 +14,7 @@ from collections import deque
 import numpy as np
 
 from core import Processor
+from i18n import tr
 from presets import PRESETS, gate_kwargs
 
 RATE = 48000
@@ -24,8 +25,25 @@ BLOCK_S = BLOCK / RATE
 AUTO_MIC_EXCLUDE = "CABLE"  # an automatically chosen microphone never has this in its name
 
 
+def render_error(key, fmt):
+    """User-facing text for an error key. `kind` and `hint` are i18n keys resolved in the active language."""
+    fmt = dict(fmt)
+    if "kind" in fmt:
+        fmt["kind"] = tr("kind." + fmt["kind"])
+    if "hint" in fmt:
+        fmt["hint"] = tr(fmt["hint"]) if fmt["hint"] else ""
+    return tr(key, **fmt)
+
+
 class DeviceError(Exception):
-    """Raised with a Korean, user-facing message."""
+    """A user-facing device problem. The text is rendered when read, so it follows the active language."""
+
+    def __init__(self, key, **fmt):
+        super().__init__(key)
+        self.key, self.fmt = key, fmt
+
+    def __str__(self):
+        return render_error(self.key, self.fmt)
 
 
 def is_windows():
@@ -45,7 +63,7 @@ def _candidates(sd, want_input):
 
 def find_device(sd, name, want_input):
     """Index of the device whose name matches `name` (exact first, then substring); None = default device."""
-    kind = "마이크(입력)" if want_input else "출력"
+    kind = "input" if want_input else "output"
     default_key = "default_input_device" if want_input else "default_output_device"
     if name is None:
         for i, d, api in _candidates(sd, want_input):
@@ -56,9 +74,8 @@ def find_device(sd, name, want_input):
                 for j, d2, _api2 in _candidates(sd, True):
                     if AUTO_MIC_EXCLUDE not in d2["name"]:
                         return j
-                raise DeviceError(f"기본 {kind} 장치가 CABLE이고 사용할 수 있는 다른 마이크가 없습니다. "
-                                  "장치 목록을 새로고침하거나 직접 선택하세요.")
-        raise DeviceError(f"기본 {kind} 장치를 찾을 수 없습니다. 장치 목록을 새로고침하거나 직접 선택하세요.")
+                raise DeviceError("error.default_is_cable", kind=kind)
+        raise DeviceError("error.default_not_found", kind=kind)
     low, partial = name.lower(), None
     for i, d, _api in _candidates(sd, want_input):
         dn = d["name"].lower()
@@ -67,8 +84,7 @@ def find_device(sd, name, want_input):
         if low in dn and partial is None:
             partial = i
     if partial is None:
-        hint = " VB-Audio Virtual Cable이 설치되어 있는지 확인하세요." if "cable" in low else ""
-        raise DeviceError(f"{kind} 장치 '{name}'을(를) 찾을 수 없습니다.{hint}")
+        raise DeviceError("error.device_not_found", kind=kind, name=name, hint="hint.cable" if "cable" in low else "")
     return partial
 
 
@@ -88,7 +104,7 @@ class Engine:
         self._sd = sd
         self.monitor = False
         self.bypass = False
-        self.error = None
+        self._error = None  # (key, fmt) rendered on read, or (None, text)
         self._lock = threading.RLock()  # start/stop only; never taken in callbacks
         self._running = False
         self._proc = None
@@ -103,12 +119,25 @@ class Engine:
 
     # ---- helpers -------------------------------------------------------------------------
 
+    @property
+    def error(self):
+        """Current error text in the active language, or None."""
+        err = self._error
+        if err is None:
+            return None
+        key, fmt = err
+        return fmt if key is None else render_error(key, fmt)
+
+    @error.setter
+    def error(self, value):
+        self._error = None if value is None else (None, str(value))
+
     def _get_sd(self):
         if self._sd is None:
             try:
                 import sounddevice
             except Exception as e:  # ImportError, or OSError when PortAudio is missing
-                raise DeviceError(f"오디오 라이브러리(sounddevice)를 불러올 수 없습니다: {e}") from e
+                raise DeviceError("error.sd_import", e=str(e)) from e
             self._sd = sounddevice
         return self._sd
 
@@ -193,9 +222,9 @@ class Engine:
                 s_in.start()  # last: output queues exist before the first block arrives
                 self._running = True
             except DeviceError as e:
-                self._fail(str(e))
+                self._fail(e.key, **e.fmt)
             except Exception as e:
-                self._fail(f"오디오를 시작하지 못했습니다: {e}")
+                self._fail("error.start_failed", e=str(e))
 
     def _close_streams(self):
         streams, self._streams = self._streams, []
@@ -209,11 +238,11 @@ class Engine:
             except Exception:
                 pass
 
-    def _fail(self, message):
+    def _fail(self, key, **fmt):
         self._running = False
         self._close_streams()
         self._mon_q = None
-        self.error = message
+        self._error = (key, fmt)
 
     def stop(self):
         with self._lock:
@@ -374,11 +403,11 @@ class Engine:
         return self._rec_raw, self._rec_out, RATE, spans
 
     def play_test(self, which):
-        """Play the recorded test on the monitor device. Returns None on success, else a Korean message."""
+        """Play the recorded test on the monitor device. Returns None on success, else a message in the active language."""
         if which not in ("raw", "filtered"):
             raise ValueError("which must be 'raw' or 'filtered'")
         if self._test_state != "ready":
-            return "먼저 녹음 테스트를 해주세요."
+            return tr("msg.record_first")
         self.stop_playback()
         arr = self._rec_raw if which == "raw" else self._rec_out
         try:
@@ -408,7 +437,7 @@ class Engine:
             return str(e)
         except Exception as e:
             self._playing = False
-            return f"재생하지 못했습니다: {e}"
+            return tr("error.play_failed", e=str(e))
         return None
 
     def stop_playback(self):

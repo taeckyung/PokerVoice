@@ -4,11 +4,12 @@ from __future__ import annotations
 import pystray
 from PIL import Image, ImageDraw
 
-import viewmodel as vm
+from i18n import tr
 
 ICON_SIZE = 64
 GRAY = "#8a8a8a"
-TRAY_COLORS = {"pass": vm.state_color("pass"), "muted": vm.state_color("muted"), "off": GRAY, "bypass": GRAY, "error": GRAY}
+# Tray colours are unchanged by the window redesign (they are the icon, not the window palette).
+TRAY_COLORS = {"pass": "#2e9e4f", "muted": "#d83a3a", "off": GRAY, "bypass": GRAY, "error": GRAY}
 
 
 def make_icon(color, size=ICON_SIZE):
@@ -26,10 +27,10 @@ class Tray:
         self._running = False
         self._bypass = False
         menu = pystray.Menu(
-            pystray.MenuItem("창 열기", self._open, default=True),
-            pystray.MenuItem(lambda item: "필터 끄기" if self._running else "필터 켜기", self._toggle),
-            pystray.MenuItem("바이패스", self._bypass_click, checked=lambda item: self._bypass),
-            pystray.MenuItem("종료", self._quit),
+            pystray.MenuItem(lambda item: tr("tray.open"), self._open, default=True),
+            pystray.MenuItem(lambda item: tr("tray.off") if self._running else tr("tray.on"), self._toggle),
+            pystray.MenuItem(lambda item: tr("tray.bypass"), self._bypass_click, checked=lambda item: self._bypass),
+            pystray.MenuItem(lambda item: tr("tray.quit"), self._quit),
         )
         self.icon = pystray.Icon("pokervoice", make_icon(TRAY_COLORS[self._key]), "PokerVoice", menu)
 
@@ -59,6 +60,10 @@ class Tray:
             return
         self._key = key
         self.icon.icon = make_icon(TRAY_COLORS[key])
+
+    def refresh_language(self):
+        """Menu text is looked up lazily; ask pystray to re-read it after a language change."""
+        self._update_menu()
 
     def _update_menu(self):
         try:
